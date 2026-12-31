@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {formatBytes,searchItems,answerFromPack,validateUrl,typeFor,budgetAllows,tokens} from '../core.js';
+const items=[{id:'1',title:'Physics',category:'Study',text:'Gravity pulls objects toward Earth. Energy is conserved.',size:100},{id:'2',title:'Food',category:'Notes',text:'Pack a water bottle.',size:50}];
+test('format size',()=>{assert.equal(formatBytes(0),'0 B');assert.equal(formatBytes(1024),'1 KB');});
+test('search content and category',()=>{assert.deepEqual(searchItems(items,'gravity').map(x=>x.id),['1']);assert.equal(searchItems(items,'study').length,1);assert.equal(searchItems(items,'no matches').length,0);});
+test('offline answer references source',()=>{const r=answerFromPack(items,'What is gravity?');assert.equal(r.matches[0].id,'1');assert.match(r.matches[0].excerpt,/Gravity/);assert.equal(answerFromPack(items,'spaceship').matches.length,0);});
+test('deduplicate and normalize tokens',()=>assert.deepEqual(tokens('What is Café cafe?'),['cafe']));
+test('safe webpage protocols',()=>{assert.equal(validateUrl('https://example.com'),'https://example.com/');assert.throws(()=>validateUrl('javascript:alert(1)'));assert.throws(()=>validateUrl('https://secret@example.com'));});
+test('file types',()=>{assert.equal(typeFor({name:'a.pdf',type:''}),'pdf');assert.equal(typeFor({name:'a.txt',type:''}),'text');assert.equal(typeFor({name:'a.jpg',type:'image/jpeg'}),'image');});
+test('pack budget',()=>{assert.equal(budgetAllows(items,50,200),true);assert.equal(budgetAllows(items,51,200),false);assert.equal(budgetAllows(items,-1,200),false);});
+import {serializePack,deserializePack} from '../transfer.js';
+test('pack sharing round-trip preserves note and media',async()=>{const note={title:'Review',kind:'note',category:'Study',text:'Physics',size:7};const file={title:'photo.png',kind:'image',category:'Media',text:'',filename:'photo.png',mime:'image/png',blob:new Blob(['image'],{type:'image/png'}),size:5};const copy=deserializePack(await serializePack([note,file]));assert.equal(copy[0].text,'Physics');assert.equal(await copy[1].blob.text(),'image');assert.equal(copy[1].kind,'image');assert.ok(copy[0].id);});
+test('pack import rejects invalid content',()=>assert.throws(()=>deserializePack('{"format":"other","version":1,"items":[]}')));
